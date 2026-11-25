@@ -145,6 +145,14 @@ class Backups(
         _ui.update { it.copy(phase = Idle, problem = null, failedIn = null) }
     }
 
+    /** Whether this start opens on the backup page: the first start after a restore, and no other. */
+    fun openAtStart(): Boolean = try {
+        RestoreOutcome.showOnce(BackupDevice.outcomeFile(ctx))
+    } catch (e: java.io.IOException) {
+        Log.w(TAG, "could not mark ${BackupDevice.outcomeFile(ctx).path} shown: it opens again at the next start", e)
+        true
+    }
+
     /** The last start's restore outcome put away. */
     fun dismissOutcome() {
         val f = BackupDevice.outcomeFile(ctx)

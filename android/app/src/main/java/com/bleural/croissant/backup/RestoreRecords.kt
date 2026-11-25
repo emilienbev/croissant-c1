@@ -10,10 +10,12 @@ import java.io.IOException
 /**
  * What the last restore came to: `{"name": "...", "ok": true}`, or `"ok": false` with the
  * error naming the file or both versions. Kept in filesDir/restore-outcome.json, never in an
- * archive, for the page (until put away) and for the CLI, which waits for it.
+ * archive, for the page (until put away) and for the CLI, which waits for it. [shown]: a start
+ * has opened the backup page for it already, so the next ones do not.
  */
-data class RestoreOutcome(val name: String, val ok: Boolean, val error: String? = null) {
-    fun toJson(): String = JSONObject().put("name", name).put("ok", ok).apply { error?.let { put("error", it) } }.toString()
+data class RestoreOutcome(val name: String, val ok: Boolean, val error: String? = null, val shown: Boolean = false) {
+    fun toJson(): String = JSONObject().put("name", name).put("ok", ok)
+        .apply { error?.let { put("error", it) }; if (shown) put("shown", true) }.toString()
 
     /** Throws [IOException] when it cannot be written. */
     fun write(file: File) = writeAtomically(file, toJson())
@@ -26,10 +28,22 @@ data class RestoreOutcome(val name: String, val ok: Boolean, val error: String? 
             if (!file.exists()) return null
             return try {
                 val o = JSONObject(file.readText())
-                RestoreOutcome(o.getString("name"), o.getBoolean("ok"), o.optString("error").ifEmpty { null })
+                RestoreOutcome(o.getString("name"), o.getBoolean("ok"), o.optString("error").ifEmpty { null }, o.optBoolean("shown"))
             } catch (e: Exception) {
                 failed("", "${file.path} cannot be read (${e.javaClass.simpleName}: ${e.message})")
             }
+        }
+
+        /**
+         * Whether this start opens the backup page for the outcome in [file]: only the first
+         * time, which marks it [shown]. The file stays, since the CLI waits for it after a
+         * restore. Throws [IOException] when it cannot be marked.
+         */
+        fun showOnce(file: File): Boolean {
+            val o = read(file) ?: return false
+            if (o.shown) return false
+            o.copy(shown = true).write(file)
+            return true
         }
     }
 }
