@@ -81,7 +81,7 @@ import java.util.Locale
  * own scale (free a dot). The row the wheel is on opens into a card: the month, the bar, the rates
  * per 1M tokens each with its dollar sign (an hour of speech, a picture; what a model here takes in
  * memory), "no thinking" on a chat model that does not think, and on a free tier what it asked
- * today, its limit said once above the list. Speech has live words first while the Mac's Whisper is
+ * today, its limit said once above the list. Transcribe has live words first while the Mac's Whisper is
  * in use; a cloud one's card says the words come at the release instead (no live words: each pass
  * is billed).
  *
@@ -165,7 +165,7 @@ private class Pick(val slot: ModelSlot, val word: String, val r: Ramp, val place
 /**
  * The model for [slot], from Settings > ask: [place] null, the first level, the one in use and the
  * places; else that place's key, its models. Every slot's are the C1's providers' (Ollama's and any
- * a day old listed again as it opens); speech's, pictures' and transform's the Mac's own first,
+ * a day old listed again as it opens); transcribe's, pictures' and transform's the Mac's own first,
  * under the server's name. Chat's header word is its row's there, "model"; with none listed, it
  * says so with providers under it.
  */
@@ -236,7 +236,7 @@ private fun PickPages(pick: Pick, place: String?, core: Core, nav: NavState) {
     }
 }
 
-/** The first level: live words on speech, the one in use as its card, then a row a place. */
+/** The first level: live words on transcribe, the one in use as its card, then a row a place. */
 @Composable
 private fun Places(pick: Pick, core: Core, nav: NavState, pens: Pens, keep: (ModelEntry) -> Unit, ask: (ModelEntry, Place) -> Unit) {
     val slot = pick.slot

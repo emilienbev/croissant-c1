@@ -67,7 +67,7 @@
 <script>
 "use strict";
 // The R1's words for its four slots, as the server names them.
-const SLOTS = [["chat", "chat"], ["stt", "speech"], ["text_to_image", "pictures"], ["image_to_image", "transform"]];
+const SLOTS = [["chat", "chat"], ["stt", "transcribe"], ["text_to_image", "pictures"], ["image_to_image", "transform"]];
 
 let st = null;          // the last state from the server
 let file = null;        // what is being edited: {providers: {...}}
@@ -291,7 +291,7 @@ function render() {
   const ids = allIds().filter(configured);
   main.replaceChildren(el("h1", {}, "Providers"),
     el("p", { class: "intro" }, "The providers this server can reach. The R1 picks which of their models to use, "
-      + "for chat, speech, pictures and transform, in Settings > Server."),
+      + "for chat, transcribe, pictures and transform, in Settings > Server."),
     ...ids.map(providerCard),
     el("button", { on: { click: openAdd } }, "Add a provider"));
   window.scrollTo(0, y);

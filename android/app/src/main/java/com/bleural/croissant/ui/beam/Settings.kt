@@ -484,7 +484,7 @@ internal data class SlotLook(val slot: ModelSlot, val word: String, val glyph: I
 /** What the server runs, in Settings > ask's order; Usage and the model picker use the same words and glyphs. */
 internal val SLOTS = listOf(
     SlotLook(ModelSlot.Chat, "chat", Glyphs.Chat),
-    SlotLook(ModelSlot.Stt, "speech", Glyphs.Ask),
+    SlotLook(ModelSlot.Stt, "transcribe", Glyphs.Ask),
     SlotLook(ModelSlot.TextToImage, "pictures", Glyphs.Generated),
     SlotLook(ModelSlot.ImageToImage, "transform", Glyphs.Photos),
 )
@@ -495,7 +495,7 @@ internal fun wordOf(slot: ModelSlot): String = SLOTS.first { it.slot == slot }.w
 /**
  * Server: the helper, as a card in the hue, its name and how fast it answers (a tap offers another:
  * scan its code or pick a tailnet device); then under "it runs" what runs on its machine, a row a
- * job: its speech models, its picture models (the transform's among them, said once). No chevrons,
+ * job: its transcribe models, its picture models (the transform's among them, said once). No chevrons,
  * nothing to pick here: the picks are Settings > ask's (AskSettings.kt). The server is asked each
  * time the page opens. No answer: the card red with the address, and nothing else.
  */
@@ -530,7 +530,7 @@ internal fun ServerPage(core: Core, nav: NavState) {
     }
 }
 
-/** What the server's machine runs, as [models] lists it: speech's, then the pictures' and the transform's together, a row a job. */
+/** What the server's machine runs, as [models] lists it: transcribe's, then the pictures' and the transform's together, a row a job. */
 private fun macRuns(models: ServerModels?): List<Pair<SlotLook, String>> {
     fun local(vararg slots: ModelSlot) = slots.flatMap { s -> models?.list(s)?.entries.orEmpty().filter { it.local }.map { it.label } }.distinct()
     fun look(slot: ModelSlot) = SLOTS.first { it.slot == slot }

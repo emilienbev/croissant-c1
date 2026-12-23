@@ -22,7 +22,7 @@ import java.util.Locale
 
 /**
  * Usage: the last 30 days as the server counted and priced them. The total large in the hue with
- * "last 30 days", a bar a day, then a row per job the server ran (chat, speech, pictures,
+ * "last 30 days", a bar a day, then a row per job the server ran (chat, transcribe, pictures,
  * transform), what it took under its name and what it cost at its end, free where this Mac or a
  * free tier did it, and no cost where part of it had no known price (none shown, as on the cards).
  * The server is asked each time the page opens; with nothing counted yet, the page says so.

@@ -59,7 +59,7 @@ import java.util.Locale
 /*
  * Settings > ask (a prompt's page and the whole prompt picked 2026-10-16), in the Settings hue: the
  * chat model, Ask's prompts, the test, the C1's providers and the page on a phone (Providers.kt),
- * then the speech, pictures and transform models. A prompt is a variant named freely, one picked
+ * then the transcribe, pictures and transform models. A prompt is a variant named freely, one picked
  * per chat model (Core, "Ask's prompt"); its page says which models get it, opens its text on a
  * phone or the keys and shows it whole as the model gets it.
  */
@@ -108,7 +108,7 @@ internal fun BenchScore.words() = "$passed/$total"
  * the battery rule holds it; switching it on under the line says to plug in, in a centred notice),
  * then model (the chat model in use, from the C1's providers; a tap opens the picker,
  * which says so when they list none), prompts (the one it gets: its score is on the prompts page),
- * test, providers, on a phone; then, 24 under, the speech, pictures and transform models (pick,
+ * test, providers, on a phone; then, 24 under, the transcribe, pictures and transform models (pick,
  * 2026-10-16), each the Mac's own or one of the C1's providers'. One with nothing to pick from is
  * dim. The server's list is asked for again as the page opens; the page scrolls.
  */

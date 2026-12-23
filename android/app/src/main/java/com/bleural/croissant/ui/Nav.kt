@@ -107,7 +107,7 @@ sealed interface Screen {
     data object WeatherPlaces : Screen
     /** Adding a place to Weather: a search as you type, a tap adds the place and shows it. */
     data object WeatherAdd : Screen
-    /** Settings > ask: the chat model, its prompts and the test, then the speech, pictures and transform models (Beam's). */
+    /** Settings > ask: the chat model, its prompts and the test, then the transcribe, pictures and transform models (Beam's). */
     data object AskSettings : Screen
     /** Ask's prompts for the chat model in use: the one it gets ticked, each one's last score on it, add a prompt (Beam's). */
     data object Prompts : Screen
