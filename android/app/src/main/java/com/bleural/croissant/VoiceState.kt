@@ -90,8 +90,8 @@ data class VoiceState(
     /** The hold had nowhere to go: no server has been set yet (the setup's step was skipped). */
     val noServer: Boolean get() = phase == Phase.Error && error == NO_SERVER
 
-    /** The hold had no chat model to go to: none picked, and no default among what the providers list. */
-    val noModel: Boolean get() = phase == Phase.Error && error == NO_MODEL
+    /** The hold had no model to go to: none picked or listed, or on private none on the server's own machine. */
+    val noModel: Boolean get() = phase == Phase.Error && (error == NO_MODEL || error == NO_LOCAL)
 
     /** The hold stopped at its press with something to set first (a server, a model, a key): Ask comes up to say so. */
     val refused: Boolean get() = noServer || noModel || (phase == Phase.Error && noKey != null)
@@ -105,5 +105,7 @@ data class VoiceState(
     companion object {
         const val NO_SERVER = "no server"
         const val NO_MODEL = "no model yet"
+        /** The private profile, and the server's model for the job is not one it runs itself. */
+        const val NO_LOCAL = "no local model"
     }
 }

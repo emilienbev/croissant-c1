@@ -709,7 +709,7 @@
     showWay();
     S.prompts = null;
     S.edit = null;
-    const parts = [[n.providers, 'provider'], [n.keys, 'key'], [n.prompts, 'prompt'], [n.picks, 'prompt pick'], [n.models, 'model pick']]
+    const parts = [[n.providers, 'provider'], [n.keys, 'key'], [n.prompts, 'prompt'], [n.picks, 'prompt pick'], [n.profiles, 'profile']]
       .filter(([k]) => k > 0).map(([k, w]) => k + ' ' + w + (k === 1 ? '' : 's'));
     worked(box, parts.length ? 'merged: ' + parts.join(', ') : 'the file had nothing to merge');
   }

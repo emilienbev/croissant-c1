@@ -2,6 +2,9 @@ package com.bleural.croissant.served
 
 import com.bleural.croissant.ask.Kind
 import com.bleural.croissant.ask.KeysStore
+import com.bleural.croissant.ask.Profile
+import com.bleural.croissant.ask.Profiles
+import com.bleural.croissant.ask.ProfilesStore
 import com.bleural.croissant.ask.ProviderSpec
 import com.bleural.croissant.ask.Providers
 import com.bleural.croissant.ask.ProvidersError
@@ -18,24 +21,27 @@ data class Contents(
     val keys: Map<String, String>,
     val prompts: List<Prompt>,
     val picks: Map<String, String>,
-    val models: Map<ModelSlot, String>,
+    val profiles: List<Profile>,
+    /** The profile in use there; null for a file that does not say. */
+    val profile: String?,
 )
 
 /**
  * One C1's settings as a file a phone saves and gives another C1's page: the providers with
  * their addresses, their keys (where keys may travel), Ask's prompts with their texts, the
- * prompt picked per model and the model picked per slot.
+ * prompt picked per model, and the user's own model profiles with the one in use.
  *
  * ```
- * {"format": "croissant-settings", "version": 1,
+ * {"format": "croissant-settings", "version": 2,
  *  "providers": {"ollama": {}, "mybox": {"kind": "openai", "url": "http://...", "title": "My box"}},
  *  "keys": {"gemini": "..."},
  *  "prompts": [{"name": "default", "text": "...", "seed": "default", "edited": true}],
  *  "picks": {"ollama:qwen3.5:9b-mlx": "default"},
- *  "models": {"chat": "ollama:qwen3.5:9b-mlx"}}
+ *  "profiles": [{"name": "work", "models": {"chat": "ollama:qwen3.5:9b-mlx"}}],
+ *  "profile": "work"}
  * ```
  *
- * Imported by merging: each provider, key and prompt by its name, the file's winning, and
+ * Imported by merging: each provider, key, prompt and profile by its name, the file's winning, and
  * nothing here deleted (a C1 set up from another keeps what it had of its own). A file is
  * checked whole before anything is changed, and refused if any of it is not ours: another
  * format or version, a field we do not write, a provider, key or name the R1 would refuse,
@@ -43,12 +49,14 @@ data class Contents(
  */
 object ConfigFile {
     const val FORMAT = "croissant-settings"
-    const val VERSION = 1
+    /** 2: profiles where 1 had one model per slot. */
+    const val VERSION = 2
 
     /** What a file may hold, past which it is not one of ours: far beyond any C1's own. */
     const val PROVIDERS_MAX = 50
     const val PROMPTS_MAX = 100
     const val PICKS_MAX = 200
+    const val PROFILES_MAX = 50
     /** A prompt's text, here and on the page (ConfigApi): Ask's run to about 3,000. */
     const val TEXT_MAX = 32_000
     /** A provider's name, a model's `provider:model` id. */
@@ -56,9 +64,10 @@ object ConfigFile {
     const val URL_MAX = 2_048
 
     private const val NOT_OURS = "that is not a Croissant settings file"
-    private val TOP = setOf("format", "version", "providers", "keys", "prompts", "picks", "models")
+    private val TOP = setOf("format", "version", "providers", "keys", "prompts", "picks", "profiles", "profile")
     private val SPEC = setOf("kind", "url", "title", "preset")
     private val PROMPT = setOf("name", "text", "seed", "edited")
+    private val PROFILE = setOf("name", "models")
 
     /** This C1's settings, keys in them only when [keys]. Throws [Refused] when a kept key cannot be opened. */
     fun export(c: Config, keys: Boolean): JSONObject {
@@ -77,7 +86,8 @@ object ConfigFile {
             JSONObject().put("name", p.name).put("text", p.text).apply { p.seed?.let { put("seed", it) } }.put("edited", p.edited)
         }))
             .put("picks", JSONObject(ps.picks))
-            .put("models", JSONObject().apply { for ((slot, id) in c.modelPicks) put(slot.key, id) })
+            .put("profiles", ProfilesStore.encode(c.profiles.own))
+            .put("profile", c.profiles.active.name)
     }
 
     /** [o] checked whole. [keys]: whether keys may come in here; a file carrying one is refused where not. */
@@ -148,20 +158,34 @@ object ConfigFile {
             }
         }
 
-        val models = LinkedHashMap<ModelSlot, String>()
-        obj(o, "models")?.let { all ->
-            for (k in all.keys()) {
-                val slot = ModelSlot.entries.firstOrNull { it.key == k } ?: throw Refused(400, NOT_OURS)
-                models[slot] = (all.opt(k) as? String)?.takeIf { it.isNotBlank() && it.length <= LINE_MAX } ?: throw Refused(400, NOT_OURS)
+        val profiles = mutableListOf<Profile>()
+        (o.opt("profiles") ?: JSONArray()).let { a ->
+            if (a !is JSONArray) throw Refused(400, NOT_OURS)
+            if (a.length() > PROFILES_MAX) throw Refused(400, "a file holds up to $PROFILES_MAX profiles")
+            for (i in 0 until a.length()) {
+                val p = a.opt(i) as? JSONObject ?: throw Refused(400, NOT_OURS)
+                only(p, PROFILE)
+                val name = p.text("name")?.trim() ?: throw Refused(400, NOT_OURS)
+                Profiles.badName(name)?.let { throw Refused(400, it) }
+                if (Profiles(profiles)[name] != null) throw Refused(400, "the file has $name twice, or it is built in")
+                profiles += Profile(name, models(obj(p, "models") ?: throw Refused(400, NOT_OURS)))
             }
         }
-        return Contents(providers, given, prompts, picks, models)
+        val profile = if (o.has("profile")) o.text("profile") ?: throw Refused(400, NOT_OURS) else null
+        if (profile != null && Profiles(profiles)[profile] == null) throw Refused(400, "the file uses $profile, a profile it does not have")
+        return Contents(providers, given, prompts, picks, profiles, profile)
+    }
+
+    /** A profile's model per slot, each a slot and an id the R1 takes. */
+    private fun models(all: JSONObject): Map<ModelSlot, String> = all.keys().asSequence().associate { k ->
+        val slot = ModelSlot.entries.firstOrNull { it.key == k } ?: throw Refused(400, NOT_OURS)
+        slot to ((all.opt(k) as? String)?.takeIf { it.isNotBlank() && it.length <= LINE_MAX } ?: throw Refused(400, NOT_OURS))
     }
 
     /**
      * [f] merged into [c]: the providers first (a new address drops a key), then their keys,
      * the prompts (an unedited seed here and in the file follows this C1's catalog), the
-     * picks. What is the same already is left alone, so a provider's list is kept. What
+     * picks, the profiles and the one in use. What is the same already is left alone, so a provider's list is kept. What
      * changed, counted.
      */
     fun apply(c: Config, f: Contents): JSONObject {
@@ -177,9 +201,10 @@ object ConfigFile {
             }
         }
         for ((entry, name) in f.picks) c.pickPrompt(entry, here(name)?.name ?: name)
-        for ((slot, id) in f.models) c.pickModel(slot, id)
+        if (f.profiles.isNotEmpty() || f.profile != null)
+            c.mergeProfiles(f.profiles, f.profile ?: c.profiles.active.name)?.let { throw Refused(500, "the profiles: $it") }
         return JSONObject().put("providers", f.providers.size).put("keys", f.keys.size).put("prompts", f.prompts.size)
-            .put("picks", f.picks.size).put("models", f.models.size)
+            .put("picks", f.picks.size).put("profiles", f.profiles.size)
     }
 
     private fun spec(s: ProviderSpec) = JSONObject().apply {

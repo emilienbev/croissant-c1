@@ -2,6 +2,8 @@ package com.bleural.croissant.served
 
 import com.bleural.croissant.ask.Kind
 import com.bleural.croissant.ask.Listing
+import com.bleural.croissant.ask.Profile
+import com.bleural.croissant.ask.Profiles
 import com.bleural.croissant.ask.Provider
 import com.bleural.croissant.ask.ProviderSpec
 import com.bleural.croissant.ask.Providers
@@ -10,7 +12,6 @@ import com.bleural.croissant.ask.redact
 import com.bleural.croissant.data.AskCatalog
 import com.bleural.croissant.data.Prompt
 import com.bleural.croissant.data.Prompts
-import com.bleural.croissant.net.ModelSlot
 import com.bleural.croissant.send.Response
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -55,9 +56,10 @@ interface Config {
     fun resetPrompt(name: String)
     fun pickPrompt(entry: String, name: String?)
 
-    /** The model picked per slot, by its `provider:model` id. */
-    val modelPicks: Map<ModelSlot, String>
-    fun pickModel(slot: ModelSlot, id: String?)
+    /** The model profiles and the one in use. */
+    val profiles: Profiles
+    /** [own] put beside the profiles here, each by its name and winning, and [active] in use: null when kept, else why not. */
+    fun mergeProfiles(own: List<Profile>, active: String): String?
 }
 
 /** A request refused: [status] and why, which is all the page is told. */

@@ -38,6 +38,9 @@ import com.bleural.croissant.ask.Metered
 import com.bleural.croissant.ask.MeteredSpeech
 import com.bleural.croissant.ask.ModelTest
 import com.bleural.croissant.ask.Prices
+import com.bleural.croissant.ask.Profile
+import com.bleural.croissant.ask.Profiles
+import com.bleural.croissant.ask.ProfilesStore
 import com.bleural.croissant.ask.Provider
 import com.bleural.croissant.ask.ProviderSpec
 import com.bleural.croissant.ask.Providers
@@ -165,6 +168,8 @@ class Core(
         private const val TAG = "Core"
         /** Two short presses this close together open (or close) the camera; one alone sleeps after it. */
         private const val DOUBLE_PRESS_MS = 300L
+        /** The server's own models' ids (its Whisper, its picture model) start with this. */
+        private const val ON_SERVER = "local:"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -218,6 +223,7 @@ class Core(
             s.holdChat = { holdChat() }
             s.holdSpeech = { holdSpeech() }
             s.holdPictures = { holdPictures(it) }
+            s.pictureModels = { modelPicks.mapKeys { (slot, _) -> slot.key } }
             // None with no picture model at all: nothing would take a description.
             s.wantsDescription = { modelFor(ModelSlot.ImageToImage)?.let { CloudPictures.wantsDescription(it.local) } ?: false }
             s.appTool = { name, args, show -> atelier.callTool(name, args) { id -> if (show) ui.openAtelierApp(id) } }
@@ -493,7 +499,9 @@ class Core(
         _recents.value = Prefs.wheelRecents(activity)
         _pins.value = Prefs.wheelPins(activity)
         _agentPins.value = Prefs.wheelAgents(activity)
-        modelPicks = picks()
+        profiles = profilesStore.profiles
+        if (profilesStore.stored) Prefs.dropOldModelPicks(activity)
+        serverModels = bySlot(Prefs.serverModels(activity))
         serverDefault = Prefs.chatDefault(activity)
         liveWordsSet = Prefs.liveWords(activity)
         acpBridges = Prefs.acpBridges(activity)
@@ -660,12 +668,46 @@ class Core(
     var models by mutableStateOf<ServerModels?>(null)
         private set
 
-    /** The entry picked per slot, by id. A slot missing takes its default. */
-    var modelPicks by mutableStateOf(emptyMap<ModelSlot, String>())
+    private val profilesStore by lazy {
+        ProfilesStore(File(askFiles, "profiles.json"), bySlot(Prefs.oldModelPicks(activity))) { Log.w(TAG, it) }
+    }
+
+    /** The model profiles and the one in use (ask/Profiles.kt), as Compose state. */
+    var profiles by mutableStateOf(Profiles())
         private set
 
-    private fun picks(): Map<ModelSlot, String> = Prefs.modelPicks(activity)
-        .mapNotNull { (k, v) -> ModelSlot.entries.firstOrNull { it.key == k }?.let { it to v } }.toMap()
+    private fun <T> editProfiles(edit: ProfilesStore.() -> T): T = profilesStore.edit().also { profiles = profilesStore.profiles }
+
+    /**
+     * The model of each slot in the profile in use, by id. A slot missing takes its default, but on
+     * private, whose models are the server's own machine's: there it has none, and a hold says so.
+     */
+    val modelPicks: Map<ModelSlot, String> get() {
+        val p = profiles.active
+        if (!p.isPrivate) return p.picks
+        val chat = Providers.find(chatDefault(), providers())?.takeIf(Profiles::selfHosted)
+        return if (chat == null) serverModels else serverModels + (ModelSlot.Chat to chat.id)
+    }
+
+    /** What the server runs on its own machine besides chat, as it last said it, kept (Prefs) as [serverDefault] is. */
+    private var serverModels by mutableStateOf(emptyMap<ModelSlot, String>())
+
+    private fun bySlot(m: Map<String, String>): Map<ModelSlot, String> =
+        m.mapNotNull { (k, v) -> ModelSlot.entries.firstOrNull { it.key == k }?.let { it to v } }.toMap()
+
+    /** Use the profile [name] from the next hold on: null when done, else why not. */
+    fun useProfile(name: String): String? = editProfiles { use(name) }
+
+    /** A new profile in use, a copy of the one that was: on private, of the models it runs now. */
+    fun addProfile(name: String): String? = editProfiles { add(name, modelPicks) }
+
+    fun renameProfile(name: String, to: String): String? = editProfiles { rename(name, to) }
+
+    /** The profile [name] gone; private is used when it was the one in use. */
+    fun deleteProfile(name: String): String? = editProfiles { delete(name) }
+
+    /** The provider the profile [name] needs a key for before it can be used; null when it can. */
+    fun keyNeeded(name: String): String? = profiles[name]?.keyNeeded(::hasKey)
 
     /**
      * The server's chat default as it last said it, kept (Prefs), so a hold before the network
@@ -673,7 +715,7 @@ class Core(
      */
     private var serverDefault by mutableStateOf<String?>(null)
 
-    /** Ask the server for its list again (a Settings page opening): the list, or why not. Its chat default is kept. */
+    /** Ask the server for its list again (a Settings page opening): the list, or why not. Its chat default and its own models are kept. */
     suspend fun refreshModels(): Result<ServerModels> = withContext(Dispatchers.IO) {
         runCatching { Models.fetch(server) }
     }.also { r ->
@@ -681,6 +723,8 @@ class Core(
         models = m
         val d = m.list(ModelSlot.Chat).default
         if (d != serverDefault) { serverDefault = d; Prefs.setChatDefault(activity, d) }
+        val own = Profiles.onServer(m)
+        if (own != serverModels) { serverModels = own; Prefs.setServerModels(activity, own.mapKeys { it.key.key }) }
     }
 
     /**
@@ -733,13 +777,13 @@ class Core(
     }
 
     /**
-     * Pick [id] for [slot], from the next hold on; null goes back to the default.
-     * Another speech model puts the words while talking back to its own default.
+     * [id] for [slot] in the profile in use, from the next hold on: null when kept, else why not (a
+     * built-in profile never changes). Another speech model puts the words while talking back to
+     * its own default.
      */
-    fun pickModel(slot: ModelSlot, id: String?) {
-        if (slot == ModelSlot.Stt && id != modelPicks[slot]) setLiveWords(null)
-        Prefs.setModelPick(activity, slot.key, id)
-        modelPicks = picks()
+    fun pickModel(slot: ModelSlot, id: String): String? {
+        val other = id != modelPicks[slot]
+        return editProfiles { pick(slot, id) }.also { if (it == null && other && slot == ModelSlot.Stt) setLiveWords(null) }
     }
 
     // ---- providers and keys --------------------------------------------------------
@@ -856,8 +900,7 @@ class Core(
      */
     fun holdChat(id: String? = chatModel): HoldChat {
         val entry = Providers.find(id, providers())
-        val pid = id?.substringBefore(':', "").orEmpty()
-        if (entry == null) return if (Providers.PRESETS[pid]?.needsKey == true) HoldChat.NoKey(pid) else noModel()
+        if (entry == null) return keyless(id)?.let(HoldChat::NoKey) ?: noModel()
         val p = entry.provider
         if (p.url.isEmpty()) return noModel()
         val key = (opened(p) ?: return HoldChat.NoKey(p.id)).key
@@ -867,13 +910,20 @@ class Core(
         return HoldChat.Ready(entry, chat, Calls(chat, entry.id, askCatalog.calls) { Log.i(TAG, it) })
     }
 
-    private fun noModel(): HoldChat = HoldChat.NoModel.also { relist() }
+    private fun noModel(): HoldChat = HoldChat.NoModel(whyNone(serverDefault != null)).also { relist() }
+
+    /** Why a slot has no model: on private and the server's [known], it is not one it runs itself; else none is known yet. */
+    private fun whyNone(known: Boolean): String = if (profiles.active.isPrivate && known) VoiceState.NO_LOCAL else VoiceState.NO_MODEL
+
+    /** The provider of [id] when it is one not added here that is nothing without a key: never left to the server. */
+    private fun keyless(id: String?): String? = id?.substringBefore(':', "")
+        ?.takeIf { pid -> Providers.PRESETS[pid]?.needsKey == true && providers().none { it.id == pid } }
 
     /** What a hold that cannot run says of it, as Ask does at the press. */
     private fun HoldChat.why(): String? = when (this) {
         is HoldChat.Ready -> null
         is HoldChat.NoKey -> "no key for $provider"
-        HoldChat.NoModel -> VoiceState.NO_MODEL
+        is HoldChat.NoModel -> why
     }
 
     // ---- the speech model a hold or a tape is heard by ------------------------------
@@ -882,9 +932,11 @@ class Core(
      * What a hold's or a tape's words are heard by ([id], `provider:model`; the speech pick by
      * default): a cloud model of the C1's providers, heard from here, every pass metered into the
      * ledger; else the Mac's, over the server's socket, [id] its pick there (none: its default);
-     * or why not: no key kept for the pick's provider.
+     * or why not: no key kept for the pick's provider, or on private none on the server's machine.
      */
     fun holdSpeech(id: String? = modelPicks[ModelSlot.Stt]): HoldSpeech {
+        if (id == null && profiles.active.isPrivate) return HoldSpeech.NoModel(whyNone(models != null)).also { relist() }
+        keyless(id)?.let { return HoldSpeech.NoKey(it) }
         val entry = Providers.find(id, providers())?.takeIf { it.provider.kind != Kind.Ollama } ?: return HoldSpeech.Mac(id)
         val p = entry.provider
         val key = (opened(p) ?: return HoldSpeech.NoKey(p.id)).key
@@ -899,10 +951,13 @@ class Core(
     /**
      * What a picture for [slot] is made by (its pick): a cloud model of the C1's providers, made
      * from here straight onto the shelf, counted; else the Mac's, by the server's `generate`
-     * frame; or why not: no key kept for the pick's provider.
+     * frame; or why not: no key kept for the pick's provider, or on private none on the server's machine.
      */
     fun holdPictures(slot: ModelSlot): HoldPictures {
-        val entry = Providers.find(modelPicks[slot], providers())?.takeIf { it.provider.kind != Kind.Ollama } ?: return HoldPictures.Mac
+        val id = modelPicks[slot]
+        if (id == null && profiles.active.isPrivate) return HoldPictures.NoModel(whyNone(models != null)).also { relist() }
+        keyless(id)?.let { return HoldPictures.NoKey(it) }
+        val entry = Providers.find(id, providers())?.takeIf { it.provider.kind != Kind.Ollama } ?: return HoldPictures.Mac
         val p = entry.provider
         val key = (opened(p) ?: return HoldPictures.NoKey(p.id)).key
         return HoldPictures.Cloud(entry, CloudPictures(p, entry.model, key) { Log.i(TAG, it) })
@@ -929,8 +984,11 @@ class Core(
     /** Ask's built-in tools, the seed prompts, the fixed parts of a prompt and the model test's cases (data/AskCatalog.kt). */
     val askCatalog: AskCatalog by lazy { AskCatalog.load(activity) }
 
-    /** The chat model a hold runs on: the pick, else the server's default while the C1's providers list it; null with neither. */
-    val chatModel: String? get() = modelPicks[ModelSlot.Chat] ?: chatDefault()
+    /**
+     * The chat model a hold runs on: the profile's, else (never on private) the server's default
+     * while the C1's providers list it; null with neither.
+     */
+    val chatModel: String? get() = modelPicks[ModelSlot.Chat] ?: if (profiles.active.isPrivate) null else chatDefault()
 
     private val promptsStore by lazy {
         PromptsStore(File(activity.createDeviceProtectedStorageContext().filesDir, "prompts.json"), askCatalog)
@@ -1084,8 +1142,26 @@ class Core(
         liveWordsSet = on
     }
 
-    /** What a hold in [slot] gets: the pick while it is still offered, else its default. */
-    fun modelFor(slot: ModelSlot): ModelEntry? = modelList(slot).resolve(modelPicks[slot])
+    /**
+     * What a hold in [slot] gets, as the lists know it: the profile's model, or the default where a
+     * hold falls back to it (no model given, or one the server no longer has). Null for a
+     * provider's model it no longer lists: a hold still asks for it by name ([modelPicks]).
+     */
+    fun modelFor(slot: ModelSlot): ModelEntry? {
+        val id = modelPicks[slot]
+        val l = modelList(slot)
+        l.entries.firstOrNull { it.id == id }?.let { return it }
+        val falls = if (id == null) !profiles.active.isPrivate else slot != ModelSlot.Chat && id.startsWith(ON_SERVER)
+        return if (falls) l.resolve(null) else null
+    }
+
+    /** Whether [slot]'s model is a provider's that its last list does not have. */
+    fun modelGone(slot: ModelSlot): Boolean {
+        providersChanged
+        val id = modelPicks[slot] ?: return false
+        val listed = listing(id.substringBefore(':'))?.models?.get(slot) ?: return false
+        return id.substringAfter(':') !in listed
+    }
 
     /**
      * The last 30 days of use: every job as the C1 counted and priced its calls, with what the
@@ -1183,8 +1259,8 @@ class Core(
         override fun deletePrompt(name: String) = onMain { this@Core.deletePrompt(name) }
         override fun resetPrompt(name: String) = onMain { this@Core.resetPrompt(name) }
         override fun pickPrompt(entry: String, name: String?) = onMain { this@Core.pickPrompt(entry, name) }
-        override val modelPicks: Map<ModelSlot, String> get() = this@Core.modelPicks
-        override fun pickModel(slot: ModelSlot, id: String?) = onMain { this@Core.pickModel(slot, id) }
+        override val profiles: Profiles get() = this@Core.profiles
+        override fun mergeProfiles(own: List<Profile>, active: String) = onMain { editProfiles { merge(own, active) } }
     }
 
     // ---- Agents ------------------------------------------------------------------

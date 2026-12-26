@@ -39,11 +39,13 @@ class ConfigFileTest {
         first.savePrompt("terse", "One line.\nNo more.")
         first.pickPrompt(qwen, "terse")
         first.pickPrompt(gemma, "gemma")
-        first.pickModel(ModelSlot.Chat, qwen)
-        first.pickModel(ModelSlot.Stt, "gemini:gemini-2.5-flash")
+        first.profilesStore.add("work", mapOf(ModelSlot.Chat to qwen, ModelSlot.Stt to "gemini:gemini-2.5-flash"))
     }
 
     private fun exported(c: StoreConfig = first, keys: Boolean = true) = JSONObject(ConfigFile.export(c, keys).toString())
+
+    private fun JSONObject.models() = getJSONArray("profiles").getJSONObject(0).getJSONObject("models")
+    private fun profile(name: String) = JSONObject().put("name", name).put("models", JSONObject())
 
     @Test fun exportedAndImportedTheSecondHoldsWhatTheFirstDoes() {
         val counted = ConfigFile.apply(second, ConfigFile.read(exported(), keys = true))
@@ -55,7 +57,9 @@ class ConfigFileTest {
         assertEquals(GEMINI, second.key("gemini"))
         assertEquals(OPENAI, second.key("openai"))
         assertEquals(first.prompts, second.prompts)
-        assertEquals(first.modelPicks, second.modelPicks)
+        assertEquals(1, counted.getInt("profiles"))
+        assertEquals("work", second.profiles.activeName)
+        assertEquals(first.profiles, second.profiles)
         // And back again changes nothing.
         ConfigFile.apply(first, ConfigFile.read(exported(second), keys = true))
         assertEquals(second.prompts, first.prompts)
@@ -66,14 +70,25 @@ class ConfigFileTest {
         second.savePrompt("mine", "Kept.")
         second.saveProvider("groq", ProviderSpec())
         second.saveKey("gemini", "AIzaSyD-another-key-00000000000000000000")
-        second.pickModel(ModelSlot.TextToImage, "openai:gpt-image-1")
+        second.profilesStore.add("home", mapOf(ModelSlot.TextToImage to "openai:gpt-image-1"))
+        second.profilesStore.add("Work", mapOf(ModelSlot.Chat to gemma))
         ConfigFile.apply(second, ConfigFile.read(exported(), keys = true))
         assertEquals("Kept.", second.prompts["mine"]?.text)
         assertTrue(second.providers().any { it.id == "groq" })
         assertEquals(GEMINI, second.key("gemini"))
         assertEquals("Be very brief.", second.prompts["default"]?.text)
-        assertEquals("openai:gpt-image-1", second.modelPicks[ModelSlot.TextToImage])
-        assertEquals(qwen, second.modelPicks[ModelSlot.Chat])
+        assertEquals(listOf("home", "work"), second.profiles.own.map { it.name })
+        assertEquals("openai:gpt-image-1", second.profiles["home"]!!.picks[ModelSlot.TextToImage])
+        assertEquals(first.profiles.active, second.profiles.active)
+    }
+
+    @Test fun aBuiltInProfileInUseIsUsedThereTooAndAFileWithoutOneChangesNone() {
+        first.profilesStore.use("gemini")
+        ConfigFile.apply(second, ConfigFile.read(exported(), keys = true))
+        assertEquals("gemini", second.profiles.activeName)
+        second.profilesStore.use("work")
+        ConfigFile.apply(second, ConfigFile.read(exported().apply { remove("profiles"); remove("profile") }, keys = true))
+        assertEquals(first.profiles.copy(activeName = "work"), second.profiles)
     }
 
     @Test fun aNameInAnotherCaseIsTheSamePromptAndAnUneditedSeedFollowsThisCatalog() {
@@ -102,7 +117,7 @@ class ConfigFileTest {
         val bad = listOf<(JSONObject) -> Unit>(
             { it.remove("format") },
             { it.put("format", "something-else") },
-            { it.put("version", 2) },
+            { it.put("version", 1) },
             { it.put("version", "1") },
             { it.put("extra", true) },
             { it.put("providers", JSONArray()) },
@@ -119,9 +134,20 @@ class ConfigFileTest {
             { it.getJSONArray("prompts").put(JSONObject().put("name", "p").put("text", "").put("edited", "yes")) },
             { it.getJSONArray("prompts").put("default") },
             { it.getJSONObject("picks").put(qwen, "nobody") },
-            { it.getJSONObject("models").put("music", "x:y") },
-            { it.getJSONObject("models").put("chat", "") },
-            { it.getJSONObject("models").put("chat", "x:" + "y".repeat(ConfigFile.LINE_MAX)) },
+            { it.put("models", JSONObject()) },
+            { it.models().put("music", "x:y") },
+            { it.models().put("chat", "") },
+            { it.models().put("chat", "x:" + "y".repeat(ConfigFile.LINE_MAX)) },
+            { it.getJSONArray("profiles").getJSONObject(0).remove("models") },
+            { it.getJSONArray("profiles").getJSONObject(0).put("extra", true) },
+            { it.getJSONArray("profiles").put(profile("WORK")) },
+            { it.getJSONArray("profiles").put(profile("Gemini")) },
+            { it.getJSONArray("profiles").put(profile("x".repeat(25))) },
+            { it.getJSONArray("profiles").put("work") },
+            { it.put("profiles", JSONObject()) },
+            { it.put("profile", "nobody") },
+            { it.put("profile", 1) },
+            { f -> repeat(ConfigFile.PROFILES_MAX) { i -> f.getJSONArray("profiles").put(profile("p$i")) } },
             { f -> repeat(ConfigFile.PROMPTS_MAX) { i -> f.getJSONArray("prompts").put(JSONObject().put("name", "p$i").put("text", "")) } },
             { f -> repeat(ConfigFile.PROVIDERS_MAX) { i -> f.getJSONObject("providers").put("box$i", JSONObject().put("kind", "openai").put("url", "http://x/v1")) } },
             { f -> repeat(ConfigFile.PICKS_MAX) { i -> f.getJSONObject("picks").put("ollama:m$i", "terse") } },
@@ -130,14 +156,14 @@ class ConfigFileTest {
             { it.getJSONObject("providers").put("mybox", JSONObject().put("kind", "openai").put("url", "http://x/" + "v".repeat(ConfigFile.URL_MAX))) },
             { it.getJSONObject("picks").put("ollama:" + "m".repeat(ConfigFile.LINE_MAX), "terse") },
         )
-        val before = listOf(File(tmp.root, "second").listFiles()!!.sortedBy { it.name }.map { it.name to it.readText() }, second.modelPicks)
+        val before = listOf(File(tmp.root, "second").listFiles()!!.sortedBy { it.name }.map { it.name to it.readText() }, second.profiles)
         for ((i, spoil) in bad.withIndex()) {
             val f = JSONObject(good.toString()).also(spoil)
             val e = assertThrows("case $i", Refused::class.java) { ConfigFile.read(f, keys = true) }
             assertEquals("case $i", 400, e.status)
             assertFalse("case $i: ${e.message}", e.message.orEmpty().contains(GEMINI.takeLast(8)))
         }
-        assertEquals(before, listOf(File(tmp.root, "second").listFiles()!!.sortedBy { it.name }.map { it.name to it.readText() }, second.modelPicks))
+        assertEquals(before, listOf(File(tmp.root, "second").listFiles()!!.sortedBy { it.name }.map { it.name to it.readText() }, second.profiles))
         assertNull(second.spec("mybox"))
     }
 }

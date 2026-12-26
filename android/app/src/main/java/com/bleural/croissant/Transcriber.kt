@@ -74,6 +74,10 @@ class Transcriber(private val store: RecordingsStore, private val scope: Corouti
                 _state.value = TranscribeState(file, TxPhase.Transcribing, 0f)
                 return finish("no key for ${s.provider}")
             }
+            is HoldSpeech.NoModel -> {
+                _state.value = TranscribeState(file, TxPhase.Transcribing, 0f)
+                return finish(s.why)
+            }
             is HoldSpeech.Mac -> s.pick
         }
         _state.value = TranscribeState(file, TxPhase.Sending, 0f)

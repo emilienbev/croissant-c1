@@ -52,7 +52,7 @@ import kotlin.coroutines.resume
 class GenerationFetcher(
     private val store: GeneratedStore,
     private val scope: CoroutineScope,
-    /** The device's model picks (net/Models.kt): a Try again goes to the picture model picked now. */
+    /** The models of the profile in use, by slot key (ask/Profiles.kt): a Try again goes to the picture model picked now. */
     private val picks: () -> Map<String, String> = { emptyMap() },
     private val server: () -> Prefs.Server,
 ) {

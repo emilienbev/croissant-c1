@@ -4,6 +4,9 @@ import com.bleural.croissant.ask.AskProviders
 import com.bleural.croissant.ask.KeysStore
 import com.bleural.croissant.ask.Listing
 import com.bleural.croissant.ask.ListingsStore
+import com.bleural.croissant.ask.Profile
+import com.bleural.croissant.ask.Profiles
+import com.bleural.croissant.ask.ProfilesStore
 import com.bleural.croissant.ask.ProviderSpec
 import com.bleural.croissant.ask.Providers
 import com.bleural.croissant.ask.ProvidersError
@@ -12,7 +15,6 @@ import com.bleural.croissant.ask.SoftSealer
 import com.bleural.croissant.data.AskCatalog
 import com.bleural.croissant.data.Prompts
 import com.bleural.croissant.data.PromptsStore
-import com.bleural.croissant.net.ModelSlot
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,7 +26,7 @@ internal class StoreConfig(dir: File, private val host: String = "100.100.100.7"
     private val listings = ListingsStore(File(dir, "listings.json"))
     val ask = AskProviders(ProvidersStore(File(dir, "providers.json")), KeysStore(File(dir, "keys.json"), SoftSealer()), listings)
     val store = PromptsStore(File(dir, "prompts.json"), CATALOG)
-    private val picked = mutableMapOf<ModelSlot, String>()
+    val profilesStore = ProfilesStore(File(dir, "profiles.json"), emptyMap()) { error(it) }
 
     /** What a provider's API answers [list] with. */
     var lister: (String) -> Result<Listing> = { Result.failure(IOException("not listed")) }
@@ -67,10 +69,8 @@ internal class StoreConfig(dir: File, private val host: String = "100.100.100.7"
     override fun resetPrompt(name: String) = store.reset(name)
     override fun pickPrompt(entry: String, name: String?) = store.pick(entry, name)
 
-    override val modelPicks: Map<ModelSlot, String> get() = picked.toMap()
-    override fun pickModel(slot: ModelSlot, id: String?) {
-        if (id == null) picked -= slot else picked[slot] = id
-    }
+    override val profiles: Profiles get() = profilesStore.profiles
+    override fun mergeProfiles(own: List<Profile>, active: String) = profilesStore.merge(own, active)
 
     companion object {
         val CATALOG = AskCatalog(JSONObject()

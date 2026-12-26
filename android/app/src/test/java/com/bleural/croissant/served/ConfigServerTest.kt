@@ -355,7 +355,7 @@ class ConfigServerTest {
         s.send("DELETE", "/api/providers/mybox", cookie)
         s.send("GET", "/", cookie)
         s.send("GET", "/nothing", cookie)
-        val bad = JSONObject().put("format", ConfigFile.FORMAT).put("version", 1)
+        val bad = JSONObject().put("format", ConfigFile.FORMAT).put("version", ConfigFile.VERSION)
             .put("keys", JSONObject().put("gemini", GEMINI)).toString()
         s.send("POST", "/api/import", cookie, body = bad)
         val wifi = serve(ways(tailnet = null, wifi = "127.0.0.1"), keysOverWifi = false)

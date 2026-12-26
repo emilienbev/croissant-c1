@@ -44,7 +44,8 @@ object Prefs {
     private const val KEY_SETUP_SKIPPED = "setup_skipped"
     private const val KEY_ACP_BRIDGES = "acp_bridges"
     private const val KEY_ACP_ACTIVE = "acp_bridge_active"
-    private const val KEY_MODEL = "model_"   // + a slot's key: the model picked there
+    private const val KEY_MODEL = "model_"   // + a slot's key: the model picked there before there were profiles
+    private const val KEY_SERVER_MODEL = "server_model_"   // + a slot's key: the server's own model for it
     private const val KEY_LIVE_WORDS = "live_words"
     private const val KEY_CHAT_DEFAULT = "chat_default"
     private const val KEY_UPDATE_SOURCE = "update_source"
@@ -225,14 +226,25 @@ object Prefs {
     }
 
     /**
-     * The model picked per slot on the server's list (net/Models.kt), by the slot's wire key
-     * ("chat", "stt"...): an entry's id. A slot not here takes the server's default.
+     * The models picked per slot up to 0.1.1, by the slot's wire key ("chat", "stt"...): carried
+     * into a profile once (ask/Profiles.kt), then dropped. A backup of that time brings them back.
      */
-    fun modelPicks(ctx: Context): Map<String, String> = sp(ctx).all.mapNotNull { (k, v) ->
-        if (k.startsWith(KEY_MODEL) && v is String && v.isNotEmpty()) k.removePrefix(KEY_MODEL) to v else null
+    fun oldModelPicks(ctx: Context): Map<String, String> = bySlot(ctx, KEY_MODEL)
+    fun dropOldModelPicks(ctx: Context) = setBySlot(ctx, KEY_MODEL, emptyMap())
+
+    /**
+     * What the server runs on its own machine per slot besides chat, as it last said it, by the
+     * slot's wire key: the private profile's models, before the server has been asked since the start.
+     */
+    fun serverModels(ctx: Context): Map<String, String> = bySlot(ctx, KEY_SERVER_MODEL)
+    fun setServerModels(ctx: Context, ids: Map<String, String>) = setBySlot(ctx, KEY_SERVER_MODEL, ids)
+
+    private fun bySlot(ctx: Context, prefix: String): Map<String, String> = sp(ctx).all.mapNotNull { (k, v) ->
+        if (k.startsWith(prefix) && v is String && v.isNotEmpty()) k.removePrefix(prefix) to v else null
     }.toMap()
-    fun setModelPick(ctx: Context, slot: String, id: String?) {
-        sp(ctx).edit().apply { if (id.isNullOrEmpty()) remove(KEY_MODEL + slot) else putString(KEY_MODEL + slot, id) }.apply()
+    private fun setBySlot(ctx: Context, prefix: String, ids: Map<String, String>) {
+        val gone = sp(ctx).all.keys.filter { it.startsWith(prefix) && it.removePrefix(prefix) !in ids }
+        sp(ctx).edit().apply { gone.forEach(::remove); ids.forEach { (slot, id) -> putString(prefix + slot, id) } }.apply()
     }
 
     /**
