@@ -156,11 +156,11 @@ private fun rememberPens(): Pens {
 
 /**
  * Whose model a picker picks: the server's for one slot, or the next test's. [word] is the first level's
- * header word, [top] the one in use, [use] what picking one does, [screen] the picker's page at
+ * header word, [top] the one in use, [use] what picking one does (whether it was kept), [screen] the picker's page at
  * a place (null, the first level).
  */
 private class Pick(val slot: ModelSlot, val word: String, val r: Ramp, val places: List<Place>, val top: ModelEntry?,
-                   val use: (ModelEntry) -> Unit, val screen: (String?) -> Screen)
+                   val use: (ModelEntry) -> Boolean, val screen: (String?) -> Screen)
 
 /**
  * The model for [slot] in the profile in use, one of the user's own: [place] null, the first level, the one in use and the
@@ -181,7 +181,7 @@ internal fun ModelPickPage(slot: ModelSlot, place: String?, core: Core, nav: Nav
     val places = remember(list, here) { placesOf(list, here) }
     val word = if (slot == ModelSlot.Chat) "model" else wordOf(slot)
     val pick = Pick(slot, word, rampOf(Feature.Settings), places, core.modelFor(slot),
-        use = { core.pickModel(slot, it.id) }, screen = { Screen.ModelPick(slot, it) })
+        use = { core.pickModel(slot, it.id) == null }, screen = { Screen.ModelPick(slot, it) })
     PickPages(pick, place, core, nav)
 }
 
@@ -196,7 +196,7 @@ internal fun TestModelPage(place: String?, core: Core, nav: NavState) {
     val here = core.server.name.ifBlank { core.server.host }
     val places = remember(list, here) { placesOf(list, here) }
     val pick = Pick(ModelSlot.Chat, "model", rampOf(Feature.Settings), places, list.resolve(NextTest.model(core)),
-        use = { NextTest.pickModel(core, it.id) }, screen = { Screen.TestModel(it) })
+        use = { NextTest.pickModel(core, it.id); true }, screen = { Screen.TestModel(it) })
     PickPages(pick, place, core, nav)
 }
 
@@ -219,7 +219,7 @@ private fun NoModels(nav: NavState) {
 private fun PickPages(pick: Pick, place: String?, core: Core, nav: NavState) {
     val pens = rememberPens()
     var asking by remember { mutableStateOf<Pair<ModelEntry, Place>?>(null) }
-    val keep = { e: ModelEntry -> pick.use(e); nav.pop(Sound.Commit) }
+    val keep = { e: ModelEntry -> nav.pop(if (pick.use(e)) Sound.Commit else Sound.JoinFailed) }
     val ask = { e: ModelEntry, p: Place -> asking = e to p; Cues.play(Sound.SheetIn) }
     val cancel = { asking = null; Cues.play(Sound.SheetDismiss) }
     Box(Modifier.fillMaxSize().edgeLeave({ asking != null }) { cancel() }) {
@@ -228,9 +228,9 @@ private fun PickPages(pick: Pick, place: String?, core: Core, nav: NavState) {
         asking?.let { (e, p) ->
             PickAsk(e, p, pens, pick.r, onCancel = cancel, onUse = {
                 asking = null
-                pick.use(e)
+                val kept = pick.use(e)
                 if (place != null) nav.drop(pick.screen(null))
-                nav.pop(Sound.Commit)
+                nav.pop(if (kept) Sound.Commit else Sound.JoinFailed)
             })
         }
     }

@@ -367,8 +367,8 @@ internal fun ProviderKeyPage(id: String, profile: String?, core: Core, nav: NavS
             testing = false
             tried.onSuccess {
                 if (profile != null) {
-                    if (core.keyNeeded(profile) == null) core.useProfile(profile)
-                    nav.pop(Sound.Commit)
+                    val kept = core.keyNeeded(profile) != null || core.useProfile(profile) == null
+                    nav.pop(if (kept) Sound.Commit else Sound.JoinFailed)
                 } else if (adding) { nav.drop(Screen.ProviderAdd); nav.replace(Screen.Provider(id), Sound.Commit) } else nav.pop(Sound.Commit)
             }.onFailure { e ->
                 // As its test says it: a provider not added yet is reached as its preset is.
