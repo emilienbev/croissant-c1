@@ -58,7 +58,7 @@ sealed interface Screen {
     data object ServerFind : Screen
     data object ServerAddress : Screen
     /**
-     * Settings > ask's model for one slot, picked among what the server offers: first the one in
+     * One slot's model in the profile in use, picked among what the server and the providers offer: first the one in
      * use and where models run, then, with [place] (its key), one place's models.
      */
     data class ModelPick(val slot: ModelSlot, val place: String? = null) : Screen
@@ -107,8 +107,13 @@ sealed interface Screen {
     data object WeatherPlaces : Screen
     /** Adding a place to Weather: a search as you type, a tap adds the place and shows it. */
     data object WeatherAdd : Screen
-    /** Settings > ask: the chat model, its prompts and the test, then the transcribe, pictures and transform models (Beam's). */
+    /** Settings > ask: the wake word, the model profile, Ask's prompts, the test, the providers and the page on a phone (Beam's). */
     data object AskSettings : Screen
+    /** The model profiles, the one in use ticked, and the models it runs (Beam's). */
+    data object Profiles : Screen
+    /** A new profile, its name typed: it starts as a copy of the one in use (Beam's). */
+    data object ProfileAdd : Screen
+    data class ProfileRename(val name: String) : Screen
     /** Ask's prompts for the chat model in use: the one it gets ticked, each one's last score on it, add a prompt (Beam's). */
     data object Prompts : Screen
     /** A new prompt, its name typed: it starts as a copy of the one the chat model in use gets (Beam's). */
@@ -128,8 +133,8 @@ sealed interface Screen {
     data object ProviderAdd : Screen
     /** One provider by its id: its address or its key, its test and what it offers, remove (Beam's). */
     data class Provider(val id: String) : Screen
-    /** A provider's key typed on the keys, tried before it is kept (Beam's). */
-    data class ProviderKey(val id: String) : Screen
+    /** A provider's key typed on the keys, tried before it is kept; [profile], the one waiting for it, used once it works (Beam's). */
+    data class ProviderKey(val id: String, val profile: String? = null) : Screen
     /** A provider's address typed; [title], a server of one's own being added under that name (Beam's). */
     data class ProviderAddress(val id: String, val title: String? = null) : Screen
     /** A server of one's own: its name, typed before its address (Beam's). */

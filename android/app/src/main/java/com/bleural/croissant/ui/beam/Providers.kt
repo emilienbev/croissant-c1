@@ -339,12 +339,13 @@ internal fun ProviderPage(id: String, core: Core, nav: NavState) {
  * A key typed (Settings.kt WifiJoinPage's shape): the provider the header word, key over the field,
  * the key shown while it is typed (hide and show under it), its start scrolled out of the field.
  * The knob (go on the keys) tries it, its models asked for, and keeps it only if that works, then
- * opens the provider's page (or steps back to it); refused, the field's rule in danger and what the
+ * opens the provider's page (or steps back to it; to the profiles when [profile] waited for the
+ * key, used from then on unless it needs another); refused, the field's rule in danger and what the
  * provider said under it, nothing kept. The quiet phone key, where Wi-Fi's scan key sits, opens the
  * page on a phone, for a key too long to type here.
  */
 @Composable
-internal fun ProviderKeyPage(id: String, core: Core, nav: NavState) {
+internal fun ProviderKeyPage(id: String, profile: String?, core: Core, nav: NavState) {
     val r = S
     val all = rememberProviders(core)
     val adding = remember { core.providerSpec(id) == null }
@@ -365,7 +366,10 @@ internal fun ProviderKeyPage(id: String, core: Core, nav: NavState) {
             val tried = core.tryProvider(id, core.providerSpec(id) ?: ProviderSpec(), k)
             testing = false
             tried.onSuccess {
-                if (adding) { nav.drop(Screen.ProviderAdd); nav.replace(Screen.Provider(id), Sound.Commit) } else nav.pop(Sound.Commit)
+                if (profile != null) {
+                    if (core.keyNeeded(profile) == null) core.useProfile(profile)
+                    nav.pop(Sound.Commit)
+                } else if (adding) { nav.drop(Screen.ProviderAdd); nav.replace(Screen.Provider(id), Sound.Commit) } else nav.pop(Sound.Commit)
             }.onFailure { e ->
                 // As its test says it: a provider not added yet is reached as its preset is.
                 val p = all.firstOrNull { it.id == id } ?: runCatching { Providers.resolve(id, ProviderSpec(), core.server.host) }.getOrNull()

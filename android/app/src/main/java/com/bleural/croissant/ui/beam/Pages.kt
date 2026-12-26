@@ -10,7 +10,6 @@ import com.bleural.croissant.VoiceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bleural.croissant.audio.Cues
 import com.bleural.croissant.audio.Sound
-import com.bleural.croissant.net.ModelSlot
 import com.bleural.croissant.ui.Feature
 import com.bleural.croissant.ui.NavState
 import com.bleural.croissant.ui.PanelDeps
@@ -98,7 +97,7 @@ private fun AskRoute(d: PanelDeps, core: Core) {
         onNew = { core.newConversation(); Cues.play(Sound.ScreenOut) },
         onBack = d::close,
         onKey = { d.nav.push(Screen.ProviderKey(it)) },
-        onModel = { d.nav.push(Screen.ModelPick(ModelSlot.Chat)) },
+        onModel = { d.nav.push(Screen.Profiles) },
     )
 }
 

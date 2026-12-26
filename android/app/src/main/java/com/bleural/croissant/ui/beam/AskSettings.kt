@@ -58,8 +58,8 @@ import java.util.Locale
 
 /*
  * Settings > ask (a prompt's page and the whole prompt picked 2026-10-16), in the Settings hue: the
- * chat model, Ask's prompts, the test, the C1's providers and the page on a phone (Providers.kt),
- * then the transcribe, pictures and transform models. A prompt is a variant named freely, one picked
+ * model profile (Profiles.kt), Ask's prompts, the test, the C1's providers and the page on a phone
+ * (Providers.kt). A prompt is a variant named freely, one picked
  * per chat model (Core, "Ask's prompt"); its page says which models get it, opens its text on a
  * phone or the keys and shows it whole as the model gets it.
  */
@@ -71,6 +71,9 @@ private val S: Ramp get() = rampOf(Feature.Settings)
 internal fun AskPages(screen: Screen, core: Core, nav: NavState) {
     when (screen) {
         Screen.AskSettings -> AskSettingsPage(core, nav)
+        Screen.Profiles -> ProfilesPage(core, nav)
+        Screen.ProfileAdd -> ProfileAddPage(core, nav)
+        is Screen.ProfileRename -> ProfileRenamePage(screen.name, core, nav)
         is Screen.ModelPick -> ModelPickPage(screen.slot, screen.place, core, nav)
         Screen.ModelTest -> ModelTestPage(core, nav)
         is Screen.TestModel -> TestModelPage(screen.place, core, nav)
@@ -88,7 +91,7 @@ internal fun AskPages(screen: Screen, core: Core, nav: NavState) {
         Screen.Providers -> ProvidersPage(core, nav)
         Screen.ProviderAdd -> ProviderAddPage(core, nav)
         is Screen.Provider -> ProviderPage(screen.id, core, nav)
-        is Screen.ProviderKey -> ProviderKeyPage(screen.id, core, nav)
+        is Screen.ProviderKey -> ProviderKeyPage(screen.id, screen.profile, core, nav)
         is Screen.ProviderAddress -> ProviderAddressPage(screen.id, screen.title, core, nav)
         Screen.ProviderOwn -> ProviderOwnPage(core, nav)
         is Screen.OnPhone -> OnPhonePage(screen.prompt, core, nav)
@@ -106,22 +109,17 @@ internal fun BenchScore.words() = "$passed/$total"
 /**
  * Settings > ask: hey muffin, the always-on wake word (its switch; "paused" and the battery while
  * the battery rule holds it; switching it on under the line says to plug in, in a centred notice),
- * then model (the chat model in use, from the C1's providers; a tap opens the picker,
- * which says so when they list none), prompts (the one it gets: its score is on the prompts page),
- * test, providers, on a phone; then, 24 under, the transcribe, pictures and transform models (pick,
- * 2026-10-16), each the Mac's own or one of the C1's providers'. One with nothing to pick from is
- * dim. The server's list is asked for again as the page opens; the page scrolls.
+ * then profile (the one in use: every job's model, on its page), prompts (the one its chat model
+ * gets: its score is on the prompts page), test, providers, on a phone. The server's list is asked
+ * for again as the page opens; the page scrolls.
  */
 @Composable
 internal fun AskSettingsPage(core: Core, nav: NavState) {
     val r = S
     LaunchedEffect(Unit) { core.refreshModels() }
-    val entry = core.chatModel
-    val prompt = core.promptFor(entry)
-    val slots = SLOTS.filter { it.slot != ModelSlot.Chat }
-    val lists = slots.map { core.modelList(it.slot) }
+    val prompt = core.promptFor()
     // Lazy item 0 is the 8 px over the rows, so row i is item i + 1.
-    val rows = rememberRows(ASK_ROWS + slots.size, nav::pop, itemOf = { it + 1 }, topOf = { if (it == 0) 0 else it + 1 })
+    val rows = rememberRows(ASK_ROWS, nav::pop, itemOf = { it + 1 }, topOf = { if (it == 0) 0 else it + 1 })
     val wake by core.wake.collectAsState()
     var refused by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
@@ -141,8 +139,8 @@ internal fun AskSettingsPage(core: Core, nav: NavState) {
                         })
                 }
                 item {
-                    ShelfRow("model", r, focused = rows.focus == 1, glyph = Glyphs.Chat, value = entry?.let { chatLabel(core, it) },
-                        chevron = true, onClick = { rows.focus = 1; nav.push(Screen.ModelPick(ModelSlot.Chat)) })
+                    ShelfRow("profile", r, focused = rows.focus == 1, glyph = Glyphs.Library, value = core.profiles.active.name,
+                        chevron = true, onClick = { rows.focus = 1; nav.push(Screen.Profiles) })
                 }
                 item {
                     ShelfRow("prompts", r, focused = rows.focus == 2, glyph = Glyphs.Text, value = prompt, chevron = true,
@@ -160,17 +158,6 @@ internal fun AskSettingsPage(core: Core, nav: NavState) {
                     ShelfRow("on a phone", r, focused = rows.focus == 5, glyph = Glyphs.Phone, chevron = true,
                         onClick = { rows.focus = 5; nav.push(Screen.OnPhone()) })
                 }
-                items(slots.size) { i ->
-                    val (slot, word, glyph) = slots[i]
-                    val on = lists[i].entries.isNotEmpty()
-                    Column {
-                        if (i == 0) Spacer(Modifier.height(SETTINGS_GAP))
-                        ShelfRow(
-                            word, r, focused = rows.focus == ASK_ROWS + i, glyph = glyph, value = lists[i].resolve(core.modelPicks[slot])?.label,
-                            chevron = on, dim = !on, onClick = { rows.focus = ASK_ROWS + i; if (on) nav.push(Screen.ModelPick(slot)) },
-                        )
-                    }
-                }
                 item { Spacer(Modifier.height(24.px)) }
             }
         }
@@ -178,7 +165,7 @@ internal fun AskSettingsPage(core: Core, nav: NavState) {
     }
 }
 
-/** Settings > ask's rows over the model picks: hey muffin, model, prompts, test, providers, on a phone. */
+/** Settings > ask's rows: hey muffin, profile, prompts, test, providers, on a phone. */
 private const val ASK_ROWS = 6
 
 /**

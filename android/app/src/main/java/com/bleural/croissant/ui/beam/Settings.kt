@@ -158,7 +158,7 @@ internal fun SettingsPages(screen: Screen, core: Core, nav: NavState) {
         Screen.ServerAddress -> TypeServer(rampOf(Feature.Settings), core, onKeep = { host, port, _ ->
             core.saveServer(Prefs.Server("", host, port)); nav.drop(Screen.ServerFind); nav.drop(Screen.ServerWays); nav.pop(Sound.Commit)
         })
-        Screen.AskSettings, is Screen.ModelPick, Screen.ModelTest, Screen.Prompts, Screen.PromptAdd, is Screen.Prompt,
+        Screen.AskSettings, Screen.Profiles, Screen.ProfileAdd, is Screen.ProfileRename, is Screen.ModelPick, Screen.ModelTest, Screen.Prompts, Screen.PromptAdd, is Screen.Prompt,
         is Screen.PromptRename, is Screen.PromptEdit, is Screen.PromptWhole, is Screen.TestModel, Screen.TestPrompt, Screen.Testing,
         is Screen.TestGroup, Screen.Providers, Screen.ProviderAdd, is Screen.Provider, is Screen.ProviderKey, is Screen.ProviderAddress,
         Screen.ProviderOwn, is Screen.OnPhone, is Screen.FixedPrompt -> AskPages(screen, core, nav)
@@ -481,7 +481,7 @@ private fun versionWords(ui: TailscaleUi): String? = when (ui.upgrade) {
 /** A slot as the R1 shows it: its word, the server's own page's too, and its glyph. */
 internal data class SlotLook(val slot: ModelSlot, val word: String, val glyph: ImageVector)
 
-/** What the server runs, in Settings > ask's order; Usage and the model picker use the same words and glyphs. */
+/** The jobs a model does, in the profiles page's order; Usage and the model picker use the same words and glyphs. */
 internal val SLOTS = listOf(
     SlotLook(ModelSlot.Chat, "chat", Glyphs.Chat),
     SlotLook(ModelSlot.Stt, "transcribe", Glyphs.Ask),
@@ -496,7 +496,7 @@ internal fun wordOf(slot: ModelSlot): String = SLOTS.first { it.slot == slot }.w
  * Server: the helper, as a card in the hue, its name and how fast it answers (a tap offers another:
  * scan its code or pick a tailnet device); then under "it runs" what runs on its machine, a row a
  * job: its transcribe models, its picture models (the transform's among them, said once). No chevrons,
- * nothing to pick here: the picks are Settings > ask's (AskSettings.kt). The server is asked each
+ * nothing to pick here: the picks are a profile's (Profiles.kt). The server is asked each
  * time the page opens. No answer: the card red with the address, and nothing else.
  */
 @Composable

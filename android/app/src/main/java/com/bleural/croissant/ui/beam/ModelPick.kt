@@ -87,7 +87,7 @@ import java.util.Locale
  *
  * A tap on the one in use steps back. A tap on another asks first: a card in the middle over the
  * page dimmed, the model and where it runs, cancel and use side by side, the one the wheel is on
- * filled; use picks it from the next hold on and returns to the server's page; a tap off the card
+ * filled; use picks it from the next hold on and returns to the profiles; a tap off the card
  * or the edge drag cancels.
  */
 
@@ -163,10 +163,10 @@ private class Pick(val slot: ModelSlot, val word: String, val r: Ramp, val place
                    val use: (ModelEntry) -> Unit, val screen: (String?) -> Screen)
 
 /**
- * The model for [slot], from Settings > ask: [place] null, the first level, the one in use and the
+ * The model for [slot] in the profile in use, one of the user's own: [place] null, the first level, the one in use and the
  * places; else that place's key, its models. Every slot's are the C1's providers' (Ollama's and any
  * a day old listed again as it opens); transcribe's, pictures' and transform's the Mac's own first,
- * under the server's name. Chat's header word is its row's there, "model"; with none listed, it
+ * under the server's name. Chat's header word is "model"; with none listed, it
  * says so with providers under it.
  */
 @Composable
@@ -180,7 +180,7 @@ internal fun ModelPickPage(slot: ModelSlot, place: String?, core: Core, nav: Nav
     val here = core.server.name.ifBlank { core.server.host }
     val places = remember(list, here) { placesOf(list, here) }
     val word = if (slot == ModelSlot.Chat) "model" else wordOf(slot)
-    val pick = Pick(slot, word, rampOf(Feature.Settings), places, list.resolve(core.modelPicks[slot]),
+    val pick = Pick(slot, word, rampOf(Feature.Settings), places, core.modelFor(slot),
         use = { core.pickModel(slot, it.id) }, screen = { Screen.ModelPick(slot, it) })
     PickPages(pick, place, core, nav)
 }

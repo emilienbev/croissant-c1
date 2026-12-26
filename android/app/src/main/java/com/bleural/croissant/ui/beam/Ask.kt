@@ -68,7 +68,7 @@ import com.bleural.croissant.setup.Step
  * the caret on the gutter. A turn whose answer is still coming behind a newer hold has three dots
  * in the hue; an error is in danger with "hold to ask again" in sub under it. A hold stopped at its
  * press has no croissant and says why with what to set under it: no server (the setup), no key for the model's provider
- * ([onKey] its key's page), no model ([onModel], the model page).
+ * ([onKey] its key's page), no model ([onModel], the profiles).
  *
  * [turns] are the open conversation's kept turns; [live] is the exchange in flight or just
  * finished when it is this conversation's, drawn in place of its kept copy. History is a quiet
