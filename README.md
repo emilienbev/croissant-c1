@@ -105,8 +105,8 @@ It's all open source and made to be changed. [Write your own app](docs/atelier.m
    the tailnet; skip it to run on cloud providers alone) and the time zone. It joins the
    tailnet under the device name the installer asked for ("Croissant C1" is `croissant-c1`),
    which Settings > Device > name changes on both.
-5. On the R1, Settings > ask: add a provider and its key under providers if you use one,
-   then pick the models (with the server and Ollama, its defaults need no pick).
+5. On the R1, Settings > ask > profile: stay on private to run the models on your own
+   machine, or tap gemini and type its key. New profile is for a mix of your own.
 
 > [!NOTE]
 > Planning to change the code? Fork this repository and follow [SIGNING.md](SIGNING.md)
@@ -116,13 +116,17 @@ It's all open source and made to be changed. [Write your own app](docs/atelier.m
 
 ## Backend
 
-- Ask runs on the C1: its prompt, its tools and every call to a chat model. Each model is
-  picked in Settings > ask: chat, speech, pictures and the transform.
+- Ask runs on the C1: its prompt, its tools and every call to a chat model.
+- A profile holds the model for each job (chat, transcribe, pictures and transform), and
+  Settings > ask > profile switches all four at once. Private runs only models on your own
+  machine and stops with "no local model" when there is none for a job. Gemini runs Google's
+  low-cost models on your key. Both are fixed. A new profile starts as a copy of the one in
+  use, and each of its models can be changed. Web searches still go out on private.
 - The `croissant-server` is an optional helper on your own machine, shared by every C1 that
   uses it: Whisper for a hold's words (shown live while you hold; a cloud speech model
   gives them at the release), local pictures, and Ask's web search. Ollama beside it
   serves a local chat model.
-- Without it, pick cloud models for chat, speech and pictures, skip the server step of the
+- Without it, use gemini or a profile of cloud models, skip the server step of the
   R1's first setup, and add each provider's key in Settings > ask > providers, typed on the
   R1 or on a phone (Settings > ask > on a phone). What still needs the server: the web
   search and the Mac's own models.

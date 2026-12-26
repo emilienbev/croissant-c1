@@ -168,11 +168,16 @@ One rule: **nothing under `com.bleural.croissant` outside `ui/` imports
   keystore) and what each lists (`Listing.kt`), kept together by `AskProviders.kt`, which tries
   a key or an address before it keeps it; and what every call the C1 makes takes and costs
   (`Ledger.kt`, `Prices.kt` from models.dev, `Costs.kt`), added in Settings > usage to what the
-  server counted of its own. Settings > ask picks speech, pictures and the transform among the
-  Mac's own models (`GET /providers`, its local ones) and the C1's providers'; Settings > server
+  server counted of its own. Settings > server
   shows the helper and what it runs. `served/` is the page a phone edits them on (`assets/served/`, port 8767): one
   address, the tailnet's unless Wi-Fi is picked, a one-time code in the QR, the JSON in
   `ConfigApi.kt`, up only while the R1's "on a phone" page is open.
+- The model of each job comes from the profile in use (`ask/Profiles.kt`, profiles.json;
+  `Core.modelPicks`), switched in Settings > ask > profile. Private has no picks of its own: it
+  runs the server's defaults while they are on its own machine (`GET /providers`, its local
+  ones), asks for them by id, and a hold with none is refused. Gemini's model ids are in
+  `Profiles.BUILT_IN`, to be moved on as Google retires them. A profile of one's own picks among
+  the Mac's own models and the C1's providers'.
 
 **Adding a design:** a package under `ui/` with a class implementing `UiShell`, and an
 entry in `ui/Designs.kt`. Nothing in `Core` moves. Settings > Device > Design shows itself

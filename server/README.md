@@ -13,8 +13,10 @@ A C1 on cloud models alone needs it only for the web search (README.md, "Backend
 | Web search | keyless (`ddgs`), plus Open-Meteo, Frankfurter and news feeds | the same |
 
 Chat is not the server's: the C1 calls Ollama on this machine itself (port 11434), or a
-provider with its own key. A C1 that picked no chat model gets this server's default
-(`--llm`) while its own providers list it.
+provider with its own key. A C1 on its private profile gets this server's default
+(`--llm`) while Ollama lists it, and this server's own Whisper and picture model. It refuses
+a default at a provider (`--stt gemini:...`). A profile with no model for a job takes the
+default as it is.
 
 ## Install
 

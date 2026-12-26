@@ -12,7 +12,7 @@ A chat model on the side button. It answers in text and can do things on the C1 
 - Your words sit on the right in orange, the answer under them in white. The wheel scrolls back.
 - Hold again to follow up. The plus key starts a new chat.
 - The history key lists past chats by day. Tap one to carry on, or press and hold to pick some and delete them.
-- The model is set in Settings > ask, from Ollama on your machine or a cloud provider with your own key.
+- The model comes from the profile in use, in Settings > ask > profile: private for models on your own machine, gemini for Google's on your own key, or a profile of your own.
 
 Ask acts through tools, each call shown as a line with its feature's glyph.
 
